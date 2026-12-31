@@ -66,12 +66,35 @@ let bgmId, bgmStep = 0;
 function bgm(on) { clearInterval(bgmId); if (on) bgmId = setInterval(() => { if (S.phase === 'answering' || document.hidden) return; const m = [392, 0, 523, 0, 659, 523, 587, 0, 440, 0, 587, 0, 523, 440, 392, 0], f = m[bgmStep++ % 16]; if (f) tone(f, 0, .2, 'sine', .1); if (bgmStep % 4 === 1) tone([131, 165, 147, 98][(bgmStep >> 2) % 4], 0, .4, 'triangle', .13) }, 230) }
 function speak(t) { if (!sfxOn || !S.cfg.tts || !window.speechSynthesis) return; const u = new SpeechSynthesisUtterance(t); u.lang = 'ko-KR'; speechSynthesis.cancel(); speechSynthesis.speak(u) }
 
+/* ---------- 글꼴 ---------- 구글 글꼴에 있는 이름이면 아래 목록에 한 줄을 더해 늘릴 수 있습니다. */
+const FONTS = {
+  jua: ['Jua', '주아'], dohyeon: ['Do Hyeon', '도현'], gaegu: ['Gaegu', '개구쟁이', ':wght@700'], gamja: ['Gamja Flower', '감자꽃'],
+  single: ['Single Day', '싱글데이'], sun: ['Sunflower', '해바라기', ':wght@700'], gowun: ['Gowun Dodum', '고운돋움'], noto: ['Noto Sans KR', '본고딕', ':wght@400..900']
+};
+let myFont = null;                                // {name, buf}: 선생님이 넣은 글꼴 파일(이 브라우저에만 보관)
+const fontLink = (d, k) => { if (d.getElementById('font-' + k)) return; const l = d.createElement('link'); l.id = 'font-' + k; l.rel = 'stylesheet'; l.href = `https://fonts.googleapis.com/css2?family=${FONTS[k][0].replaceAll(' ', '+')}${FONTS[k][2] || ''}&display=swap`; d.head.append(l) };
+function applyFont(k, d = document) {
+  const st = d.documentElement.style, own = k === 'file' && myFont, f = own ? 'DD My Font' : Object.hasOwn(FONTS, k) ? FONTS[k][0] : '';
+  if (d._font === k + (own ? myFont.name : '')) return; d._font = k + (own ? myFont.name : '');
+  if (own) new d.defaultView.FontFace('DD My Font', myFont.buf.slice(0)).load().then(x => { [...d.fonts].filter(y => y.family.replace(/"/g, '') === 'DD My Font').forEach(y => d.fonts.delete(y)); d.fonts.add(x) }).catch(() => {});
+  else if (f) fontLink(d, k);
+  for (const v of ['--pop', '--txt']) f ? st.setProperty(v, `"${f}","Pretendard Variable","Malgun Gothic",sans-serif`) : st.removeProperty(v);
+}
+const idb = (mode, fn) => new Promise((ok, no) => { const q = indexedDB.open('dingdong-font', 1); q.onupgradeneeded = () => q.result.createObjectStore('f'); q.onerror = () => no(q.error); q.onsuccess = () => { const t = q.result.transaction('f', mode), x = fn(t.objectStore('f')); t.oncomplete = () => { q.result.close(); ok(x.result) }; t.onerror = t.onabort = () => { q.result.close(); no(t.error) } } });
+async function pickFont(file) {
+  if (!file) return; if (file.size > 20e6) return toast('글꼴 파일이 너무 커요. 20MB 이하 파일을 골라 주세요.');
+  const buf = await file.arrayBuffer(); try { await new FontFace('DD Test', buf.slice(0)).load() } catch { return toast('읽을 수 없는 글꼴이에요. ttf, otf, woff, woff2 파일을 골라 주세요.') }
+  myFont = { name: clean(file.name, 60), buf }; S.cfg.font = 'file'; save(LS, 'dd-cfg', S.cfg);
+  let kept = true; try { await idb('readwrite', o => o.put(myFont, 'my')) } catch { kept = false }
+  sync(); sendHello(); redraw(); toast(kept ? '글꼴을 바꾸었어요.' : '글꼴을 바꾸었어요. 이 브라우저에는 저장되지 않아 새로고침하면 다시 골라야 해요.');
+}
+
 const params = new URLSearchParams(location.search);
 const NICK = [['번개', '구름', '별빛', '초록', '용감한', '느긋한', '반짝', '씩씩한'], ['토끼', '고래', '펭귄', '여우', '수달', '판다', '부엉이', '다람쥐']];
 const nick = () => NICK.map(a => a[Math.random() * a.length | 0]).join('');
 
 /* =====================  교사  ===================== */
-const defCfg = { mode: 'each', teamsOn: false, pick: 'student', order: 'fair', count: 3, speech: 0, points: 1, minus: 0, tts: false, tone: 'click', celebrate: true, scrQr: true, rank: 'team' };
+const defCfg = { mode: 'each', teamsOn: false, pick: 'student', order: 'fair', count: 3, speech: 0, points: 1, minus: 0, tts: false, tone: 'click', celebrate: true, scrQr: true, rank: 'team', font: '' };
 const newRoom = () => ({ code: String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000), qn: 1, round: 1, phase: 'idle', order: [], players: {}, teams: Array.from({ length: 4 }, (_, i) => ({ name: `${i + 1}모둠`, score: 0, talks: 0 })), cfg: { ...defCfg, ...load(LS, 'dd-cfg', {}) }, quizOn: false, qi: 0, prompt: '', answer: '', hint: '', showHint: false, reveal: false, tEnd: 0, openAt: 0 });
 let S = null, quiz = load(LS, 'dd-quiz', []), undo = null, net = 'wait', why = 'net', online = new Set(), sentViews = {}, seen = {}, subs = [], wins = [], hideAns = true, timer, view = null, bots = [];
 if (!Array.isArray(quiz)) quiz = [];
@@ -109,7 +132,9 @@ function startTeacher() {
   });
   $('#dlg').addEventListener('click', e => { if (e.target === e.currentTarget) e.currentTarget.close() });
   $('#dlg').addEventListener('close', () => { view = null });
+  window.ddAttach = (win, name) => attach(win, name.replace('dd-', ''));
   setInterval(tick, 200);
+  idb('readonly', o => o.get('my')).then(f => { if (f?.buf) { myFont = f; document._font = null; sync(); redraw() } }).catch(() => {});
   sync(); connectHost();
 }
 
@@ -139,7 +164,7 @@ async function openRoom(tries = 5) {
     net = 'err'; why = /permission/i.test(e?.code + e?.message) ? 'rules' : 'net'; sync();
   }
 }
-const infoNow = () => ({ ...roomInfo(), s: nonce }); // s가 바뀌면 학생 기기가 다시 입장 신호를 보냄
+const infoNow = () => ({ ...roomInfo(), font: S.cfg.font === 'file' ? '' : S.cfg.font, s: nonce }); // s가 바뀌면 학생 기기가 다시 입장 신호를 보냄
 function listen() {
   subs.forEach(f => f()); online.clear(); seen = {}; Object.values(S.players).forEach(p => { p.on = !!p.bot });
   const got = s => onIn(s.key, s.val() || {});
@@ -262,6 +287,7 @@ function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('d
 function onClick(e) { const b = e.target.closest?.('[data-a]'); if (b && !b.disabled) { A[b.dataset.a]?.(b); if (b.closest('.ctl')) b.blur?.() } }
 function onChange(e) {
   const t = e.target, d = t.dataset;
+  if (t.id === 'fontFile') return void pickFont(t.files[0]);
   if (d.f) { quiz[d.i][d.f] = clean(t.value, { q: 85, a: 45, h: 50 }[d.f]); saveQ(); if (S.quizOn && +d.i === S.qi) { loadQ(); sync() } }
   if (d.tn) { S.teams[d.tn].name = clean(t.value, 10) || `${+d.tn + 1}모둠`; sync(); sendHello() }
   if (d.pt) { const p = S.players[d.pt]; if (p) p.team = +t.value; sync() }
@@ -295,7 +321,7 @@ function rankHtml(pick) {
 }
 const sideHtml = () => `${S.cfg.scrQr ? `<div class="card sq"><h2>학생 입장</h2>${qrBox(false)}</div>` : ''}<div class="card rank">${rankHtml(false)}</div>`;
 function stageHtml() {
-  const c = cur(), okE = S.order.find(e => e.st === 'ok'), p = S.phase !== 'idle' && S.phase !== 'count' && S.prompt ? `<div class="prompt">${esc(S.prompt)}</div>` : '', ans = S.reveal && S.answer ? `<div class="answer">정답 ${esc(S.answer)}</div>` : '', hint = S.showHint && S.hint && !ans ? `<div class="hint">힌트 ${esc(S.hint)}</div>` : '';
+  const c = cur(), okE = S.order.find(e => e.st === 'ok'), p = S.phase !== 'idle' && S.phase !== 'count' && S.prompt ? `<div class="prompt">${esc(S.prompt)}</div>` : '', ans = S.reveal && S.answer ? `<div class="answer">${esc(S.answer)}</div>` : '', hint = S.showHint && S.hint && !ans ? `<div class="hint">힌트 ${esc(S.hint)}</div>` : '';
   let b;
   if (S.phase === 'count') b = `<div class="num">${S.cn}</div>`;
   else if (S.phase === 'open') b = `${p}${buzzer('on')}<h1>${S.gather ? '신청 받는 중…' : '버저를 누르세요!'}</h1>${ans}`;
@@ -315,8 +341,9 @@ const ST = { cur: '발표 중', wrong: '오답', pass: '양보', ok: '정답' };
 function sync() {
   if (!S || S.ended) return;
   const st = stageHtml(), ct = ctlHtml(), sd = sideHtml(), ps = Object.values(S.players);
+  applyFont(S.cfg.font);
   set($('#stage'), st); set($('#ctl'), ct); set($('#qr'), qrBox()); set($('#rank'), rankHtml(true)); $('#scr').textContent = `교실 화면에 QR ${S.cfg.scrQr ? '보이는 중 · 숨기기' : '숨김 · 보이기'}`;
-  wins = wins.filter(w => !w.win.closed); wins.forEach(w => { try { set($('#s', w.win.document), st); if (w.kind === 'mini') set($('#c', w.win.document), ct); else set($('#r', w.win.document), sd) } catch {} });
+  wins = wins.filter(w => !w.win.closed); wins.forEach(w => { try { applyFont(S.cfg.font, w.win.document); set($('#s', w.win.document), st); if (w.kind === 'mini') set($('#c', w.win.document), ct); else set($('#r', w.win.document), sd) } catch {} });
   $('#cnt').textContent = ps.filter(p => p.on).length + '명' + (ps.some(p => p.req) ? ' · 복귀 요청' : '');
   $('#on').textContent = S.order.length;
   set($('#order'), S.order.length ? `<ul class="list">${S.order.map((e, i) => `<li class="${e.st}"><i>${i + 1}</i><span>${esc(e.name)}</span>${e.st === 'wait' ? `<small>${(e.ms / 1000).toFixed(2)}초</small>${S.phase === 'answering' ? `<button class="btn sm" data-a="callout" data-k="${esc(e.key)}">부르기</button>` : ''}` : `<small>${ST[e.st]}</small>`}</li>`).join('')}</ul>` : `<div class="empty">${ic('hand')}<br>아직 응답한 학생이 없어요</div>`);
@@ -347,17 +374,18 @@ function tick() {
 }
 async function openWin(title, kind, w, h, pip) {
   let win;
-  try { win = pip && window.documentPictureInPicture ? await documentPictureInPicture.requestWindow({ width: w, height: h }) : window.open('', kind, `popup,width=${w},height=${h}`) } catch { }
+  try {
+    if (pip && window.documentPictureInPicture) { win = await documentPictureInPicture.requestWindow({ width: w, height: h }); const f = win.document.createElement('iframe'); f.src = new URL('window.html', location.href).href; f.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0'; f.onload = () => attach(f.contentWindow, kind); win.document.body.append(f) }
+    else win = window.open('window.html', 'dd-' + kind, `popup,width=${w},height=${h}`); // 열리면 window.html이 attach를 부름
+  } catch { }
   if (!win) return toast('창을 열지 못했어요. 브라우저의 팝업 차단을 풀어 주세요.');
-  const d = win.document; d.title = title; d.documentElement.lang = 'ko'; d.head.querySelectorAll('style,link').forEach(x => x.remove());
-  for (const sh of document.styleSheets) {         // 이미 읽은 우리 스타일은 글자로 복사하고, 외부 글꼴만 링크로 연결
-    let css = ''; try { css = [...sh.cssRules].map(r => r.cssText).join('\n') } catch { }
-    const n = d.createElement(css ? 'style' : 'link'); if (css) n.textContent = css; else if (sh.href) { n.rel = 'stylesheet'; n.href = sh.href } else continue;
-    d.head.append(n);
-  }
-  d.body.innerHTML = `<div class="${kind}"><div id="s" style="min-height:0;height:100%"></div>${kind === 'mini' ? '<div class="ctl" id="c"></div>' : '<div class="side" id="r"></div>'}</div>`;
-  if (kind === 'mini' && !win._dd) d.addEventListener('click', onClick); win._dd = 1;
   if (kind === 'full') toast('새 창을 TV 쪽으로 옮긴 뒤 F11을 누르세요.');
+}
+function attach(win, kind) {
+  if (!S || !['full', 'mini'].includes(kind)) return;
+  const d = win.document; d.title = kind === 'full' ? '딩동버저 교실 화면' : '딩동버저 PPT 팝업'; d.documentElement.lang = 'ko';
+  d.body.innerHTML = `<div class="${kind}"><div id="s" style="min-height:0;height:100%"></div>${kind === 'mini' ? '<div class="ctl" id="c"></div>' : '<div class="side" id="r"></div>'}</div>`;
+  if (kind === 'mini') $('#c', d).addEventListener('click', onClick);
   wins = wins.filter(x => x.win !== win); wins.push({ win, kind }); sync();
 }
 const board = tab => (tab === 'team' ? S.teams.map((t, i) => ({ name: t.name, score: t.score, a: `data-t="${i}"` })) : Object.values(S.players).map(p => ({ name: p.name, score: p.score, a: `data-id="${esc(p.id)}"` }))).sort((a, b) => b.score - a.score).map((x, i, r) => ({ ...x, rank: r.findIndex(y => y.score === x.score) + 1 }));
@@ -372,13 +400,15 @@ function show(name) { view = { name }; redraw(); const d = $('#dlg'); if (!d.ope
 function redraw() { if (!view) return; const [t, h] = V[view.name](), d = $('#dlg'), y = d.scrollTop; d.className = view.name; d.innerHTML = `<header><h2>${t}</h2><button class="ic" data-a="shut" aria-label="닫기">${ic('x')}</button></header><div class="body">${h}</div>`; d.scrollTop = y }
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-a="cfg" data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${S.cfg[k] === v}">${t}</button>`).join('')}</div>`;
 const V = {
-  settings: () => ['진행 설정', `<div><h3>발표 방식</h3>${seg('order', [['fair', '골고루 발표'], ['speed', '스피드 발표']])}<p>골고루 발표는 첫 버저부터 1초 안에 신청한 학생 중 발표를 덜 한 학생을 먼저 불러요. 횟수가 같으면 먼저 누른 순서예요.</p></div>
+  settings: () => (Object.keys(FONTS).forEach(k => fontLink(document, k)), ['진행 설정', `<div><h3>글꼴</h3><div class="seg fonts">${[['', ['', '기본']], ...Object.entries(FONTS), ...(myFont ? [['file', ['DD My Font', '내 글꼴']]] : [])].map(([k, f]) => `<button data-a="cfg" data-k="font" data-v='${JSON.stringify(k)}' aria-pressed="${S.cfg.font === k}" ${f[0] && k !== 'file' ? `style="font-family:'${f[0]}'"` : ''}>${f[1]}</button>`).join('')}</div>
+  <label class="btn sm up">내 글꼴 파일 넣기<input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2"></label>${myFont ? ` <small>${esc(myFont.name)}</small>` : ''}<p>목록의 글꼴은 학생 화면에도 적용돼요. 내 글꼴 파일은 이 컴퓨터의 교사 화면, 교실 화면, PPT 팝업에만 적용되고 인터넷에 올라가지 않아요.</p></div>
+  <div><h3>발표 방식</h3>${seg('order', [['fair', '골고루 발표'], ['speed', '스피드 발표']])}<p>골고루 발표는 첫 버저부터 1초 안에 신청한 학생 중 발표를 덜 한 학생을 먼저 불러요. 횟수가 같으면 먼저 누른 순서예요.</p></div>
   <div><h3>버저 열기 전 카운트다운</h3>${seg('count', [[0, '바로 열기'], [2, '2초'], [3, '3초'], [5, '5초']])}</div>
   <div><h3>발표 제한 시간</h3>${seg('speech', [[0, '없음'], [5, '5초'], [10, '10초'], [20, '20초']])}</div>
   <div><h3>정답 점수</h3>${seg('points', [[1, '1점'], [2, '2점'], [3, '3점'], [5, '5점']])}</div><div><h3>오답 감점</h3>${seg('minus', [[0, '없음'], [1, '1점']])}</div>
   <div><h3>정답 축하 화면</h3>${seg('celebrate', [[true, '켜짐'], [false, '바로 다음 문제']])}</div><div><h3>발표자 이름 읽어 주기</h3>${seg('tts', [[true, '켜짐'], [false, '꺼짐']])}</div>
   <div><h3>학생 기기 버튼 소리</h3>${seg('tone', [['', '무음'], ['click', '딸깍'], ['drop', '물방울']])}</div>
-  <button class="btn r" data-a="end">수업 종료</button>`],
+  <button class="btn r" data-a="end">수업 종료</button>`]),
   teams: () => ['모둠 설정', `<div><h3>어떻게 참여하나요?</h3>${seg('mode', [['each', '학생당 1대'], ['team', '모둠당 1대']])}<p>${S.cfg.mode === 'team' ? '이름 없이 모둠만 골라 들어오고, 점수는 모둠에 쌓여요.' : '각자 이름을 쓰고 들어와요.'}</p></div>
   ${S.cfg.mode === 'each' ? `<div><h3>모둠 점수</h3>${seg('teamsOn', [[false, '개인전만'], [true, '모둠도 함께']])}</div>` : ''}
   ${hasTeams() ? `<div><h3>모둠 수와 이름</h3><div class="row"><button class="btn sm" data-a="teamN" data-v="-1" aria-label="모둠 줄이기">−</button><b>${S.teams.length}모둠</b><button class="btn sm" data-a="teamN" data-v="1" aria-label="모둠 늘리기">+</button></div><div class="row" style="margin-top:8px">${S.teams.map((t, i) => `<input style="flex:1 1 130px" data-tn="${i}" maxlength="10" value="${esc(t.name)}" aria-label="${i + 1}번 모둠 이름">`).join('')}</div></div>` : ''}
@@ -407,7 +437,7 @@ function startStudent(code) {
       if (over) return; const i = s.val();
       if (!i) { status = v ? '선생님을 기다리는 중…' : '방을 찾지 못했어요. 코드를 확인해 주세요.'; info = null; return draw() }
       if (i.end) return recv({ k: 'end' });
-      const fresh = !info || info.s !== i.s; info = { ...i, pick: i.pick || [] }; if (fresh) enter(); draw();
+      const fresh = !info || info.s !== i.s; info = { ...i, pick: i.pick || [] }; applyFont(i.font || ''); if (fresh) enter(); draw();
     }, () => { status = '방에 들어갈 수 없어요.'; draw() });
     F.onValue(R('views/' + uid), s => { if (s.exists() && joined) recv(s.val()) });
   }
@@ -432,7 +462,7 @@ function startStudent(code) {
     else if (v.st === 'cur') { h = '내 차례예요!'; s = '크게 말해 주세요' } else if (v.st === 'ok') { h = '정답!'; s = '잘했어요' } else if (v.st === 'wrong') { h = '아쉬워요'; s = '다음 기회에 또 도전해요' } else if (v.st === 'pass') { h = '양보했어요'; s = '다음 문제를 기다려요' }
     else if (v.st === 'wait' || (can && sent === v.round)) { h = v.gather || !v.st ? '신청했어요!' : `${v.pos}번째예요`; s = v.cur ? `지금은 ${v.cur} 차례예요` : '순서를 정하고 있어요' }
     else if (can) { h = '버저를 누르세요!'; s = v.cur ? `${v.cur} 다음 순서로 신청할 수 있어요` : '빨간 버튼을 꾹!' } else if (v.phase === 'done') { h = '다음 문제 준비'; s = '잠시 기다려요' }
-    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in ${['', 'tight', 'tighter'][Math.min(2, !!v.st + !!v.prompt + !!(v.hint || v.answer))]}">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press ${v.st ? 'done' : ''}" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer(on ? 'on' : v.st || (can && sent === v.round) ? 'down' : v.phase === 'count' ? 'on' : 'off')}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${record()}${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">정답 ${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
+    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in ${['', 'tight', 'tighter'][Math.min(2, !!v.st + !!v.prompt + !!(v.hint || v.answer))]}">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press ${v.st ? 'done' : ''}" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer(on ? 'on' : v.st || (can && sent === v.round) ? 'down' : v.phase === 'count' ? 'on' : 'off')}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${record()}${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
   }
   const page = h => set(el, h);
   function record() {

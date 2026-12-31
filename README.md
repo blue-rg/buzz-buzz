@@ -26,4 +26,4 @@ QR로 들어와 버저를 누르는 교실 퀴즈 도구입니다. 빌드 과정
 - 익명 로그인 계정 자체는 Firebase Authentication 사용자 목록에 남습니다.
 
 ## 파일
-`app.js` 동작 · `style.css` 모양 · `firebase-config.js` 내 설정 · `database.rules.json` 보안 규칙 · `lib/` Firebase SDK 12.19.0 (Apache-2.0), qrcode-generator 1.4.4 (MIT)
+`app.js` 동작 · `window.html` 교실 화면·PPT 팝업 창 · `style.css` 모양 · `firebase-config.js` 내 설정 · `database.rules.json` 보안 규칙 · `lib/` Firebase SDK 12.19.0 (Apache-2.0), qrcode-generator 1.4.4 (MIT)
