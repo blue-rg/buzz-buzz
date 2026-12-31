@@ -42,11 +42,15 @@ const P = {
   x: '<path d="M5 5l14 14M19 5L5 19"/>', leaf: '<path d="M4 20c0-10 6-15 16-16 0 10-5 16-13 14M4 20l9-9"/>'
 };
 const ic = n => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
-const BELL = '<path d="M150 58c-22 0-31 15-31 34 0 17-8 21-8 29h78c0-8-8-12-8-29 0-19-9-34-31-34z" fill="#fff3c4" stroke="#8c1f16" stroke-width="5"/><path d="M139 126a11 9 0 0 0 22 0z" fill="#fff3c4" stroke="#8c1f16" stroke-width="5"/>';
-const buzzer = `<svg class="buz" viewBox="0 0 300 235" aria-hidden="true"><ellipse cx="150" cy="212" rx="130" ry="20" fill="#0a265533"/><path d="M12 135v30c0 36 62 60 138 60s138-24 138-60v-30z" fill="#27309e"/><path d="M12 150c10 34 70 54 138 54s128-20 138-54" fill="none" stroke="#ffc52e" stroke-width="6"/><ellipse cx="150" cy="135" rx="138" ry="66" fill="#4650d8"/><ellipse cx="150" cy="132" rx="118" ry="54" fill="#1d2266"/><g fill="#ffe27a">${Array.from({ length: 22 }, (_, i) => { const a = i / 22 * 6.283; return `<circle cx="${(150 + 127 * Math.cos(a)).toFixed(1)}" cy="${(134 + 59 * Math.sin(a)).toFixed(1)}" r="3.600"/>` }).join('')}</g><path d="M46 84v38c0 27 46 46 104 46s104-19 104-46V84z" fill="#c9301f"/><ellipse cx="150" cy="84" rx="104" ry="62" fill="#ff5a3c"/><ellipse cx="118" cy="50" rx="46" ry="14" fill="#fff" opacity=".28" transform="rotate(-14 118 50)"/><g transform="matrix(.9 0 0 .72 15 21)">${BELL}</g></svg>`;
-const topBuzzer = `<svg viewBox="0 0 300 300" aria-hidden="true"><circle cx="150" cy="154" r="144" fill="#27309e"/><circle cx="150" cy="148" r="144" fill="#4650d8"/><circle cx="150" cy="148" r="122" fill="#1d2266"/><g fill="#ffe27a">${Array.from({ length: 24 }, (_, i) => { const a = i / 24 * 6.283; return `<circle cx="${(150 + 133 * Math.cos(a)).toFixed(1)}" cy="${(148 + 133 * Math.sin(a)).toFixed(1)}" r="4.500"/>` }).join('')}</g><circle cx="150" cy="156" r="110" fill="#c9301f"/><circle cx="150" cy="146" r="110" fill="#ff5a3c"/><ellipse cx="112" cy="74" rx="46" ry="18" fill="#fff" opacity=".3" transform="rotate(-32 112 74)"/><g transform="translate(-30 32) scale(1.200)">${BELL}</g></svg>`;
+// 버저 그림: off(불 꺼짐) · on(불 켜짐) · down(눌림, 학생 화면)
+const INK = '#4a2545', ring = (n, f) => Array.from({ length: n }, (_, i) => f(i / n * 6.2832, i)).join('');
+const star = (x, y, k, c = '#fff') => `<path transform="translate(${x} ${y}) scale(${k})" d="M0-14Q2-2 14 0 2 2 0 14-2 2-14 0-2-2 0-14z" fill="${c}"/>`;
+const ding = '<g stroke-width="6"><path d="M-11 27a11 10 0 0 0 22 0z" fill="#fff"/><path d="M0-38c-20 0-27 15-27 32 0 14-3 19-9 25-3 4-1 8 4 8h64c5 0 7-4 4-8-6-6-9-11-9-25 0-17-7-32-27-32z" fill="#ffe45c"/><circle cy="-40" r="6" fill="#ffe45c"/><path d="M-14-8q1-11 8-15" fill="none" stroke="#fff"/></g>';
+const bulbs = (m, n, cx, cy, rx, ry, k) => ring(n, (a, i) => `<circle cx="${(cx + rx * Math.cos(a)).toFixed(1)}" cy="${(cy + ry * Math.sin(a)).toFixed(1)}" r="${k}" fill="${m === 'off' ? '#fff3d6' : i % 2 ? '#fff' : '#ffe45c'}" stroke-width="3"/>`);
+const buzzer = (m = 'on') => `<svg class="buz ${m}" viewBox="0 0 300 235" aria-hidden="true"><ellipse cx="150" cy="217" rx="128" ry="14" fill="#0a265526"/><g stroke="${INK}" stroke-width="6" stroke-linejoin="round" stroke-linecap="round"><path d="M18 150c0-14 264-14 264 0v28c0 26-60 41-132 41S18 204 18 178z" fill="#4fb8f0"/><path d="M24 186c10 17 62 27 126 27s116-10 126-27" fill="none" stroke="#2f93d1" stroke-width="7"/><ellipse cx="150" cy="150" rx="132" ry="42" fill="#8fdcff"/>${bulbs(m, 16, 150, 152, 122, 36, 6)}<ellipse cx="150" cy="145" rx="109" ry="30" fill="#ffc93c"/><g class="cap"><path d="M52 138v-18C52 70 92 42 150 42s98 28 98 78v18c0 15-44 26-98 26s-98-11-98-26z" fill="#ff5b62"/><path d="M55 131c10 14 47 22 95 22s85-8 95-22v7c0 13-42 23-95 23s-95-10-95-23z" fill="#dd3a4c" stroke="none"/><path d="M76 102q9-27 40-37" fill="none" stroke="#fff" stroke-width="13" opacity=".85"/><path d="M71 121v2" fill="none" stroke="#fff" stroke-width="12" opacity=".85"/><g transform="translate(152 102) scale(.88)">${ding}</g></g></g>${m === 'off' ? '' : `<g class="tw">${star(40, 58, 1.2, '#ffe45c')}${star(262, 46, 1.5)}${star(250, 96, .8, '#ffe45c')}</g>`}</svg>`;
+const topBuzzer = m => `<svg viewBox="0 0 300 300" aria-hidden="true"><g stroke="${INK}" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"><circle cx="150" cy="158" r="136" fill="#2f93d1"/><circle cx="150" cy="146" r="136" fill="#8fdcff"/>${bulbs(m, 16, 150, 146, 118, 118, 9)}<circle cx="150" cy="148" r="99" fill="#ffc93c"/><g ${m === 'down' ? 'transform="translate(9 9) scale(.94)"' : ''}><g class="cap">${m === 'down' ? '' : '<circle cx="150" cy="156" r="86" fill="#dd3a4c"/>'}<circle cx="150" cy="${m === 'down' ? 146 : 138}" r="86" fill="#ff5b62"/><path d="M87 118q10-33 42-42" fill="none" stroke="#fff" stroke-width="15" opacity=".85"/><path d="M84 142v3" fill="none" stroke="#fff" stroke-width="15" opacity=".85"/><g transform="translate(150 ${m === 'down' ? 150 : 142}) scale(1.2)">${ding}</g></g></g></g>${m === 'off' ? '' : `<g class="tw">${star(34, 34, 1.5, '#ffe45c')}${star(270, 40, 1.8)}${star(276, 262, 1.2, '#ffe45c')}</g>`}</svg>`;
 const mascot = `<svg class="mas" viewBox="0 0 220 250" aria-hidden="true"><ellipse cx="110" cy="234" rx="86" ry="13" fill="#0a265533"/><g stroke="#8a4b00" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"><path d="M84 214v14M136 214v14" fill="none"/><path d="M44 140C16 126 14 96 22 84c14 6 26 22 32 36z" fill="#ffb92e"/><path d="M176 140c30 2 38 26 34 40-16 0-30-8-38-20z" fill="#ffb92e"/><path d="M110 40c-50 0-72 42-72 94 0 54 28 82 72 82s72-28 72-82c0-52-22-94-72-94z" fill="#ffd84a"/><path d="M110 40c-14-8-16-26-4-34 0 10 6 12 10 6 8 10 6 22-6 28z" fill="#ff7a4a"/><path d="M94 122l16-10 16 10-16 14z" fill="#ff8a3c"/></g><circle cx="80" cy="104" r="8" fill="#1b2145"/><circle cx="140" cy="104" r="8" fill="#1b2145"/><circle cx="83" cy="101" r="2.500" fill="#fff"/><circle cx="143" cy="101" r="2.500" fill="#fff"/><circle cx="64" cy="124" r="10" fill="#ff9d8a" opacity=".7"/><circle cx="156" cy="124" r="10" fill="#ff9d8a" opacity=".7"/><ellipse cx="110" cy="180" rx="40" ry="28" fill="#fff3c4"/></svg>`;
-const logo = `<div class="logo">${buzzer.replace('class="buz"', '')}딩동버저</div>`;
+const logo = `<div class="logo">${buzzer().replace('class="buz on"', '')}딩동버저</div>`;
 const confetti = () => `<div class="cf">${Array.from({ length: 44 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ff5a3c', '#ffd43b', '#4b4fe0', '#fff'][i % 4]};animation-delay:${(i * 7 % 20) / 10}s"></i>`).join('')}</div>`;
 
 /* ---------- 소리(모두 합성음) ---------- */
@@ -114,23 +118,28 @@ const room = (p = '') => at(`rooms/${S.code}${p}`);
 async function connectHost() {
   net = 'wait'; sync();
   try { await login() } catch (e) { net = 'err'; why = whyErr(e); sync(); if (why === 'net') { uid = uid || undefined; setTimeout(() => location.reload(), 20000) } return }
-  F.onValue(at('.info/connected'), s => { if (s.val()) openRoom(); else if (net === 'on') { net = 'wait'; sync() } });
+  F.onValue(at('.info/connected'), s => { gen++; opening = false; if (s.val()) openRoom(); else if (net === 'on') { net = 'wait'; sync() } });
   setTimeout(() => { if (net === 'wait') { net = 'err'; why = 'net'; sync() } }, 15000);
 }
-let opening = false;
+let opening = false, gen = 0, nonce = 0;            // gen: 끊기면 올라가서, 응답이 오지 않는 이전 시도를 버림
 async function openRoom(tries = 5) {
   if (opening || !S || S.ended) return; opening = true;
+  const g = ++gen, stale = () => g !== gen || !S || S.ended;
   try {
     await F.onDisconnect(room()).remove();          // 교사가 나가면 서버가 방과 학생 이름을 지움
-    await F.update(room(), { host: uid, at: F.serverTimestamp(), info: roomInfo() });
-    sentViews = {}; net = 'on'; listen(); // 방이 지워진 동안 구독이 취소되므로 매번 다시 구독
-    opening = false; sync();
+    if (stale()) return;
+    nonce = Date.now();
+    await F.update(room(), { host: uid, at: F.serverTimestamp(), info: infoNow() });
+    if (stale()) return;
+    sentViews = {}; net = 'on'; opening = false; listen(); sync(); // 방이 지워진 동안 구독이 취소되므로 매번 다시 구독
   } catch (e) {
+    if (stale()) return;
     opening = false; console.warn('[딩동버저]', e?.message || e);
     if (/permission/i.test(e?.code + e?.message) && tries > 0) { S.code = newRoom().code; return openRoom(tries - 1) } // 이미 쓰는 코드
     net = 'err'; why = /permission/i.test(e?.code + e?.message) ? 'rules' : 'net'; sync();
   }
 }
+const infoNow = () => ({ ...roomInfo(), s: nonce }); // s가 바뀌면 학생 기기가 다시 입장 신호를 보냄
 function listen() {
   subs.forEach(f => f()); online.clear(); seen = {}; Object.values(S.players).forEach(p => { p.on = !!p.bot });
   const got = s => onIn(s.key, s.val() || {});
@@ -164,7 +173,7 @@ function join(id, m) {
 }
 function studentView(p) {
   const e = S.order.find(x => x.key === keyOf(p)), w = S.order.filter(x => x.st === 'wait'), c = cur(), t = S.teams[p.team], tm = S.cfg.mode === 'team';
-  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', hint: S.showHint ? S.hint : '', rest: !!p.rest, req: !!p.req };
+  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', ms: e ? e.ms : -1, pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', hint: S.showHint ? S.hint : '', rest: !!p.rest, req: !!p.req };
 }
 
 /* ---------- 진행 ---------- */
@@ -246,7 +255,7 @@ function saveQ() { save(LS, 'dd-quiz', quiz) }
 function startQuiz() { $('#dlg').close(); resetRound(); S.quizOn = true; S.qi = 0; S.qn = 1; S.quiz = quiz; loadQ(); sync() }
 function kick(id) { const e = S.order.find(x => x.pid === id); if (!S.players[id]?.bot) tell(id, { k: 'kick' }); delete S.players[id]; if (e && S.cfg.mode === 'each') { const was = e.st === 'cur'; S.order = S.order.filter(x => x !== e); if (was) callNext() } }
 function kickAll() { S.phase = 'idle'; S.order = []; Object.keys(S.players).forEach(kick) }
-function sendHello() { if (net === 'on') F.set(room('/info'), roomInfo()).catch(() => {}) }
+function sendHello() { if (net === 'on') F.set(room('/info'), infoNow()).catch(() => {}) }
 function bot(name, team) { const id = 'bot' + name; S.players[id] ??= { id, name, team, score: 0, talks: 0, on: true, bot: true } }
 let armed; function ask(b, m) { if (armed && armed.b === b.dataset.a + b.dataset.id + b.dataset.v && Date.now() - armed.t < 4000) { armed = null; return true } armed = { b: b.dataset.a + b.dataset.id + b.dataset.v, t: Date.now() }; toast(m); return false }
 function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('div'); t.id = 'toast'; t.setAttribute('role', 'status'); t.popover = 'manual'; t.style.cssText = 'border:0;margin:0 auto;inset:auto 0 26px;width:max-content;max-width:92vw;background:#1b2145;color:#fff;border-radius:14px;padding:12px 20px;font-weight:700'; document.body.append(t) } t.textContent = m; t.hidePopover?.(); t.showPopover?.(); clearTimeout(t._t); t._t = setTimeout(() => t.hidePopover?.(), 3500) }
@@ -289,10 +298,10 @@ function stageHtml() {
   const c = cur(), okE = S.order.find(e => e.st === 'ok'), p = S.phase !== 'idle' && S.phase !== 'count' && S.prompt ? `<div class="prompt">${esc(S.prompt)}</div>` : '', ans = S.reveal && S.answer ? `<div class="answer">정답 ${esc(S.answer)}</div>` : '', hint = S.showHint && S.hint && !ans ? `<div class="hint">힌트 ${esc(S.hint)}</div>` : '';
   let b;
   if (S.phase === 'count') b = `<div class="num">${S.cn}</div>`;
-  else if (S.phase === 'open') b = `${p}${buzzer}<h1>${S.gather ? '신청 받는 중…' : '버저를 누르세요!'}</h1>${ans}`;
+  else if (S.phase === 'open') b = `${p}${buzzer('on')}<h1>${S.gather ? '신청 받는 중…' : '버저를 누르세요!'}</h1>${ans}`;
   else if (S.phase === 'answering' && c) b = `${p}<div class="duo">${mascot}<div><span class="pill" data-timer>${unit(c)?.score ?? 0}점</span><h1>${esc(c.name)}</h1><p>말해 주세요!</p></div></div>${ans}`;
   else if (S.phase === 'done' && okE) b = `${p}<div class="duo">${mascot}<div><span class="pill">+${S.cfg.points}점</span><h1>${esc(okE.name)}</h1><p>정답이에요!</p></div></div>${ans}`;
-  else b = `${buzzer}<h1>${S.quizOn ? '문제 준비 완료' : '버저 대기 중'}</h1>${ans || `<p>${S.quizOn ? '버저를 열면 문제가 나와요' : '버저를 열면 참여할 수 있어요'}</p>`}`;
+  else b = `${buzzer('off')}<h1>${S.quizOn ? '문제 준비 완료' : '버저 대기 중'}</h1>${ans || `<p>${S.quizOn ? '버저를 열면 문제가 나와요' : '버저를 열면 참여할 수 있어요'}</p>`}`;
   return `<div class="stage ${S.phase}"><div class="chip">문제 ${pad(S.qn)}${S.quizOn ? ` / ${pad(quiz.length)}` : ''}</div><div class="in ${p ? 'has' : ''}">${b}${hint}</div>${S.phase === 'done' ? confetti() : ''}</div>`;
 }
 function ctlHtml() {
@@ -398,7 +407,7 @@ function startStudent(code) {
       if (over) return; const i = s.val();
       if (!i) { status = v ? '선생님을 기다리는 중…' : '방을 찾지 못했어요. 코드를 확인해 주세요.'; info = null; return draw() }
       if (i.end) return recv({ k: 'end' });
-      const fresh = !info; info = { ...i, pick: i.pick || [] }; if (fresh) enter(); draw();
+      const fresh = !info || info.s !== i.s; info = { ...i, pick: i.pick || [] }; if (fresh) enter(); draw();
     }, () => { status = '방에 들어갈 수 없어요.'; draw() });
     F.onValue(R('views/' + uid), s => { if (s.exists() && joined) recv(s.val()) });
   }
@@ -423,9 +432,14 @@ function startStudent(code) {
     else if (v.st === 'cur') { h = '내 차례예요!'; s = '크게 말해 주세요' } else if (v.st === 'ok') { h = '정답!'; s = '잘했어요' } else if (v.st === 'wrong') { h = '아쉬워요'; s = '다음 기회에 또 도전해요' } else if (v.st === 'pass') { h = '양보했어요'; s = '다음 문제를 기다려요' }
     else if (v.st === 'wait' || (can && sent === v.round)) { h = v.gather || !v.st ? '신청했어요!' : `${v.pos}번째예요`; s = v.cur ? `지금은 ${v.cur} 차례예요` : '순서를 정하고 있어요' }
     else if (can) { h = '버저를 누르세요!'; s = v.cur ? `${v.cur} 다음 순서로 신청할 수 있어요` : '빨간 버튼을 꾹!' } else if (v.phase === 'done') { h = '다음 문제 준비'; s = '잠시 기다려요' }
-    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">정답 ${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
+    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in ${['', 'tight', 'tighter'][Math.min(2, !!v.st + !!v.prompt + !!(v.hint || v.answer))]}">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press ${v.st ? 'done' : ''}" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer(on ? 'on' : v.st || (can && sent === v.round) ? 'down' : v.phase === 'count' ? 'on' : 'off')}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${record()}${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">정답 ${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
   }
   const page = h => set(el, h);
+  function record() {
+    if (!v.st || !(v.ms >= 0)) return '';
+    const place = v.st === 'cur' ? '지금 내 차례' : v.st === 'wait' ? (v.gather ? '정하는 중' : `${v.pos}번째`) : { ok: '정답', wrong: '발표 끝', pass: '양보' }[v.st], front = v.st === 'wait' && !v.gather ? `내 앞에 ${v.pos - 1}명` : '';
+    return `<div class="rec"><div>${v.st === 'wait' || v.st === 'cur' ? '대기 순서' : '결과'}<b>${place}</b>${front ? `<small>${front}</small>` : ''}</div><div>누른 시간<b>${(v.ms / 1000).toFixed(2)}초</b>${front ? '<small>버저가 열린 뒤</small>' : ''}</div></div>`;
+  }
   function joinForm() {
     const t = info.pick || [], teamOnly = info.mode === 'team'; if (team >= t.length) team = -1; if ($('#nm')) name = $('#nm').value;
     page(`<form class="join">${logo}<h1>${teamOnly ? '우리 모둠을 골라요' : '이름을 적어요'}</h1>${teamOnly ? '' : `<div class="row nw"><input id="nm" maxlength="8" autocomplete="off" placeholder="이름 또는 별명" aria-label="이름 또는 별명"><button type="button" class="btn" id="rnd">별명 짓기</button></div>`}${t.length ? `<div class="seg">${t.map((n, i) => `<button type="button" data-team="${i}" aria-pressed="${team === i}">${esc(n)}</button>`).join('')}</div>` : ''}${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}<button class="btn y">들어가기</button></form>`);
