@@ -198,7 +198,7 @@ function join(id, m) {
 }
 function studentView(p) {
   const e = S.order.find(x => x.key === keyOf(p)), w = S.order.filter(x => x.st === 'wait'), c = cur(), t = S.teams[p.team], tm = S.cfg.mode === 'team';
-  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', ms: e ? e.ms : -1, pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', hint: S.showHint ? S.hint : '', rest: !!p.rest, req: !!p.req };
+  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', hint: S.showHint ? S.hint : '', rest: !!p.rest, req: !!p.req };
 }
 
 /* ---------- 진행 ---------- */
@@ -346,7 +346,7 @@ function sync() {
   wins = wins.filter(w => !w.win.closed); wins.forEach(w => { try { applyFont(S.cfg.font, w.win.document); set($('#s', w.win.document), st); if (w.kind === 'mini') set($('#c', w.win.document), ct); else set($('#r', w.win.document), sd) } catch {} });
   $('#cnt').textContent = ps.filter(p => p.on).length + '명' + (ps.some(p => p.req) ? ' · 복귀 요청' : '');
   $('#on').textContent = S.order.length;
-  set($('#order'), S.order.length ? `<ul class="list">${S.order.map((e, i) => `<li class="${e.st}"><i>${i + 1}</i><span>${esc(e.name)}</span>${e.st === 'wait' ? `<small>${(e.ms / 1000).toFixed(2)}초</small>${S.phase === 'answering' ? `<button class="btn sm" data-a="callout" data-k="${esc(e.key)}">부르기</button>` : ''}` : `<small>${ST[e.st]}</small>`}</li>`).join('')}</ul>` : `<div class="empty">${ic('hand')}<br>아직 응답한 학생이 없어요</div>`);
+  set($('#order'), S.order.length ? `<ul class="list">${S.order.map((e, i) => `<li class="${e.st}"><i>${i + 1}</i><span>${esc(e.name)}</span>${e.st === 'wait' ? `${S.phase === 'answering' ? `<button class="btn sm" data-a="callout" data-k="${esc(e.key)}">부르기</button>` : ''}` : `<small>${ST[e.st]}</small>`}</li>`).join('')}</ul>` : `<div class="empty">${ic('hand')}<br>아직 응답한 학생이 없어요</div>`);
   const a = $('#ans'); a.type = hideAns && (S.quizOn || S.answer) && document.activeElement !== a ? 'password' : 'text'; if (document.activeElement !== a && a.value !== S.answer) a.value = S.answer;
   const hi = $('#hint'); hi.type = hideAns && (S.quizOn || S.hint) && document.activeElement !== hi ? 'password' : 'text'; if (document.activeElement !== hi && hi.value !== S.hint) hi.value = S.hint;
   $('#hb').disabled = !S.hint; $('#hb').textContent = S.showHint ? '힌트 숨기기' : '힌트 공개';
@@ -465,11 +465,7 @@ function startStudent(code) {
     page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in ${['', 'tight', 'tighter'][Math.min(2, !!v.st + !!v.prompt + !!(v.hint || v.answer))]}">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press ${v.st ? 'done' : ''}" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer(on ? 'on' : v.st || (can && sent === v.round) ? 'down' : v.phase === 'count' ? 'on' : 'off')}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${record()}${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
   }
   const page = h => set(el, h);
-  function record() {
-    if (!v.st || !(v.ms >= 0)) return '';
-    const place = v.st === 'cur' ? '지금 내 차례' : v.st === 'wait' ? (v.gather ? '정하는 중' : `${v.pos}번째`) : { ok: '정답', wrong: '발표 끝', pass: '양보' }[v.st], front = v.st === 'wait' && !v.gather ? `내 앞에 ${v.pos - 1}명` : '';
-    return `<div class="rec"><div>${v.st === 'wait' || v.st === 'cur' ? '대기 순서' : '결과'}<b>${place}</b>${front ? `<small>${front}</small>` : ''}</div><div>누른 시간<b>${(v.ms / 1000).toFixed(2)}초</b>${front ? '<small>버저가 열린 뒤</small>' : ''}</div></div>`;
-  }
+  const record = () => v.st === 'wait' && !v.gather ? `<div class="rec"><div>대기 순서<b>${v.pos}번째</b><small>내 앞에 ${v.pos - 1}명</small></div></div>` : '';
   function joinForm() {
     const t = info.pick || [], teamOnly = info.mode === 'team'; if (team >= t.length) team = -1; if ($('#nm')) name = $('#nm').value;
     page(`<form class="join">${logo}<h1>${teamOnly ? '우리 모둠을 골라요' : '이름을 적어요'}</h1>${teamOnly ? '' : `<div class="row nw"><input id="nm" maxlength="8" autocomplete="off" placeholder="이름 또는 별명" aria-label="이름 또는 별명"><button type="button" class="btn" id="rnd">별명 짓기</button></div>`}${t.length ? `<div class="seg">${t.map((n, i) => `<button type="button" data-team="${i}" aria-pressed="${team === i}">${esc(n)}</button>`).join('')}</div>` : ''}${err ? `<p class="err" role="alert">${esc(err)}</p>` : ''}<button class="btn y">들어가기</button></form>`);
