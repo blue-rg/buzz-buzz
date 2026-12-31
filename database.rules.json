@@ -1,0 +1,41 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "rooms": {
+      "$code": {
+        ".read": "auth != null && data.child('host').val() === auth.uid",
+        ".write": "auth != null && $code.matches(/^[0-9]{6}$/) && (!data.exists() || data.child('host').val() === auth.uid) && (!newData.exists() || newData.child('host').val() === auth.uid)",
+        "info": { ".read": "auth != null" },
+        "views": { "$uid": { ".read": "auth != null && auth.uid === $uid" } },
+        "on": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/host').exists()",
+            ".validate": "newData.isBoolean()"
+          }
+        },
+        "in": {
+          "$uid": {
+            ".read": "auth != null && auth.uid === $uid",
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms/' + $code + '/host').exists()",
+            "join": {
+              ".validate": "newData.hasChildren(['t'])",
+              "name": { ".validate": "newData.isString() && newData.val().length <= 8" },
+              "team": { ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() < 10" },
+              "t": { ".validate": "newData.isNumber()" },
+              "$other": { ".validate": false }
+            },
+            "buzz": {
+              ".validate": "newData.hasChildren(['round', 'at'])",
+              "round": { ".validate": "newData.isNumber()" },
+              "at": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            },
+            "back": { ".validate": "newData.isNumber()" },
+            "$other": { ".validate": false }
+          }
+        }
+      }
+    }
+  }
+}
