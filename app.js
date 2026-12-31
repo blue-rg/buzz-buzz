@@ -21,7 +21,7 @@ async function login() {
 const now = () => Date.now() + offset;            // 서버 기준 시각
 const at = p => F.ref(db, p);
 const whyErr = e => (console.warn('[딩동버저]', e?.code || '', e?.message || e), e?.code === 'no-config' ? 'config' : /operation-not-allowed|admin-restricted|configuration-not-found/.test(e?.code) ? 'auth' : /api-key/.test(e?.code) ? 'key' : 'net');
-const MAX_PLAYERS = 60;
+const MAX_PLAYERS = 60, MAX_Q = 100;
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const clean = (s, n) => String(s ?? '').replace(/[\u0000-\u001f\u200b-\u200f\u202a-\u202e]/g, '').trim().slice(0, n);
@@ -67,8 +67,8 @@ const NICK = [['번개', '구름', '별빛', '초록', '용감한', '느긋한',
 const nick = () => NICK.map(a => a[Math.random() * a.length | 0]).join('');
 
 /* =====================  교사  ===================== */
-const defCfg = { mode: 'each', teamsOn: false, pick: 'student', order: 'fair', count: 3, speech: 0, points: 1, minus: 0, tts: false, tone: 'click', celebrate: true };
-const newRoom = () => ({ code: String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000), qn: 1, round: 1, phase: 'idle', order: [], players: {}, teams: Array.from({ length: 4 }, (_, i) => ({ name: `${i + 1}모둠`, score: 0, talks: 0 })), cfg: { ...defCfg, ...load(LS, 'dd-cfg', {}) }, quizOn: false, qi: 0, prompt: '', answer: '', reveal: false, tEnd: 0, openAt: 0 });
+const defCfg = { mode: 'each', teamsOn: false, pick: 'student', order: 'fair', count: 3, speech: 0, points: 1, minus: 0, tts: false, tone: 'click', celebrate: true, scrQr: true, rank: 'team' };
+const newRoom = () => ({ code: String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000), qn: 1, round: 1, phase: 'idle', order: [], players: {}, teams: Array.from({ length: 4 }, (_, i) => ({ name: `${i + 1}모둠`, score: 0, talks: 0 })), cfg: { ...defCfg, ...load(LS, 'dd-cfg', {}) }, quizOn: false, qi: 0, prompt: '', answer: '', hint: '', showHint: false, reveal: false, tEnd: 0, openAt: 0 });
 let S = null, quiz = load(LS, 'dd-quiz', []), undo = null, net = 'wait', why = 'net', online = new Set(), sentViews = {}, seen = {}, subs = [], wins = [], hideAns = true, timer, view = null, bots = [];
 if (!Array.isArray(quiz)) quiz = [];
 const keyOf = p => S.cfg.mode === 'team' ? 't' + p.team : p.id;
@@ -77,7 +77,7 @@ const cur = () => S.order.find(e => e.st === 'cur');
 const hasTeams = () => S.cfg.teamsOn || S.cfg.mode === 'team';
 
 function startTeacher() {
-  const old = load(SS, 'dd-room', null); S = old?.code ? old : newRoom();
+  const old = load(SS, 'dd-room', null); S = old?.code ? { ...newRoom(), ...old } : newRoom();
   S.cfg = { ...defCfg, ...S.cfg }; if (S.quizOn && S.quiz) quiz = S.quiz; else S.arcade = false;
   Object.values(S.players).forEach(p => { p.on = false; if (p.bot) delete S.players[p.id] });
   S.order = S.order.filter(e => S.players[e.pid]);
@@ -90,11 +90,13 @@ function startTeacher() {
   <button class="ic wide" data-a="full" aria-label="전체 화면">${ic('full')}</button><button class="ic" data-a="settings" aria-label="진행 설정">${ic('gear')}</button><button class="ic" data-a="help" aria-label="사용법">${ic('help')}</button></div>
   <div class="note" id="note" hidden></div>
   <div class="main"><div class="left"><div style="position:relative"><div id="stage" style="height:100%"></div><div class="tools2"><button class="btn y sm" data-a="quiz">${ic('pen')}직접 출제</button><button class="btn sm" data-a="settings">${ic('mic')}발표 설정</button></div></div>
-  <div class="ans"><label for="ans">교사용 정답</label><input id="ans" maxlength="45" autocomplete="off" placeholder="정답 입력 (선택)"><button class="btn y sm" data-a="reveal" id="rev">정답만 공개</button><button class="btn sm" data-a="hide" id="hide">보이기</button><p class="priv" id="priv" hidden></p></div>
+  <div class="ans"><label for="ans">교사용 정답</label><input id="ans" maxlength="45" autocomplete="off" placeholder="정답 입력 (선택)"><input id="hint" maxlength="50" autocomplete="off" placeholder="힌트 (선택)" aria-label="힌트"><button class="btn sm" data-a="hint" id="hb">힌트 공개</button><button class="btn y sm" data-a="reveal" id="rev">정답만 공개</button><button class="btn sm" data-a="hide" id="hide">보이기</button><p class="priv" id="priv" hidden></p></div>
   <div class="ctl" id="ctl"></div></div>
-  <div class="right"><div class="card"><h2>학생 입장<button class="ic" data-a="bigqr" aria-label="QR 크게 보기">${ic('full')}</button></h2><div id="qr"></div><div class="two"><button data-a="players">참여 학생 <b id="cnt">0명</b></button><button data-a="teams">모둠 설정 ›</button></div></div>
+  <div class="right"><div class="card"><h2>학생 입장<button class="ic" data-a="bigqr" aria-label="QR 크게 보기">${ic('full')}</button></h2><div id="qr"></div><div class="two"><button data-a="players">참여 학생 <b id="cnt">0명</b></button><button data-a="teams">모둠 설정 ›</button></div><button class="scr" data-a="scrQr" id="scr"></button></div>
+  <div class="card rank" id="rank"></div>
   <div class="card"><h2>발표 순서 <span class="n" id="on">0</span></h2><div id="order"></div></div></div></div></div><dialog id="dlg"></dialog><div id="podium" hidden></div>`);
   $('#ans').addEventListener('input', e => { S.answer = clean(e.target.value, 45); sync() });
+  $('#hint').addEventListener('input', e => { S.hint = clean(e.target.value, 50); if (!S.hint) S.showHint = false; sync() });
   document.addEventListener('click', onClick); document.addEventListener('change', onChange);
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape' && !$('#podium').hidden) return A.closePodium();
@@ -162,7 +164,7 @@ function join(id, m) {
 }
 function studentView(p) {
   const e = S.order.find(x => x.key === keyOf(p)), w = S.order.filter(x => x.st === 'wait'), c = cur(), t = S.teams[p.team], tm = S.cfg.mode === 'team';
-  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', rest: !!p.rest, req: !!p.req };
+  return { k: 'view', round: S.round, qn: S.qn, phase: S.phase, count: S.cfg.count, tone: S.cfg.tone, name: tm ? t?.name : p.name, score: tm ? null : p.score, team: hasTeams() && t ? t.name : '', ts: t?.score ?? 0, st: e?.st || '', pos: e ? w.indexOf(e) + 1 + (c ? 1 : 0) : 0, gather: !!S.gather, cur: c ? c.name : '', prompt: S.phase === 'idle' ? '' : S.prompt, answer: S.reveal ? S.answer : '', hint: S.showHint ? S.hint : '', rest: !!p.rest, req: !!p.req };
 }
 
 /* ---------- 진행 ---------- */
@@ -185,7 +187,7 @@ function callNext() {
 function callUp(e) { S.phase = 'answering'; e.st = 'cur'; S.tEnd = S.cfg.speech ? Date.now() + S.cfg.speech * 1000 : 0; S.late = false; speak(e.name); sync() }
 function snap() { undo = JSON.stringify({ phase: S.phase, order: S.order, reveal: S.reveal, qn: S.qn, round: S.round, sc: Object.values(S.players).map(p => [p.id, p.score, p.talks]), tm: S.teams.map(t => [t.score, t.talks]) }) }
 function resetRound() { clearTimeout(timer); S.round++; S.order = []; S.gather = false; S.reveal = false; S.phase = 'idle'; S.tEnd = 0; undo = null; bots.forEach(clearTimeout); bots = [] }
-function loadQ() { const q = S.quizOn && quiz[S.qi]; S.prompt = q ? q.q : ''; S.answer = q ? q.a : ''; hideAns = true; $('#ans').value = S.answer }
+function loadQ() { const q = S.quizOn && quiz[S.qi]; S.prompt = q ? q.q : ''; S.answer = q ? q.a : ''; S.hint = q ? q.h || '' : ''; S.showHint = false; hideAns = true; $('#ans').value = S.answer; $('#hint').value = S.hint }
 function giveScore(e, n) { const p = S.players[e.pid]; if (S.cfg.mode === 'team') S.teams[e.key.slice(1)].score += n; else if (p) { p.score += n; if (hasTeams() && S.teams[p.team]) S.teams[p.team].score += n } }
 function openNow() {
   S.phase = 'open'; S.openAt = now(); fx('open'); sync();
@@ -208,6 +210,9 @@ const A = {
   pass() { const e = cur(); if (!e) return; snap(); e.st = 'pass'; callNext() },
   undo() { if (!undo) return; const u = JSON.parse(undo); undo = null; clearTimeout(timer); S.gather = false; if (u.qn !== S.qn) { S.qn = u.qn; if (S.quizOn) S.qi--; loadQ() } Object.assign(S, { phase: u.phase, order: u.order, reveal: u.reveal, round: u.round, tEnd: 0 }); u.sc.forEach(([i, s, t]) => { if (S.players[i]) { S.players[i].score = s; S.players[i].talks = t } }); u.tm.forEach(([s, t], i) => { if (S.teams[i]) { S.teams[i].score = s; S.teams[i].talks = t } }); sync() },
   callout(b) { const e = S.order.find(x => x.key === b.dataset.k); if (!e || e.st !== 'wait' || S.phase !== 'answering') return; const c = cur(); if (c) c.st = 'wait'; callUp(e) },
+  hint() { if (!S.hint) return; S.showHint = !S.showHint; if (S.showHint) fx('drop'); sync() },
+  scrQr() { S.cfg.scrQr = !S.cfg.scrQr; save(LS, 'dd-cfg', S.cfg); sync(); toast(S.cfg.scrQr ? '교실 화면에 QR을 보여 줘요.' : '교실 화면에서 QR을 숨겼어요.') },
+  rank(b) { S.cfg.rank = b.dataset.v; save(LS, 'dd-cfg', S.cfg); sync() },
   reveal() { if (!S.answer) return; S.reveal = !S.reveal; sync() }, hide() { hideAns = !hideAns; sync() },
   bgm(b) { const on = b.getAttribute('aria-pressed') !== 'true'; b.setAttribute('aria-pressed', on); $('span', b).textContent = on ? '켜짐' : '꺼짐'; bgm(on) },
   sfx(b) { sfxOn = !sfxOn; b.setAttribute('aria-pressed', sfxOn); $('span', b).textContent = sfxOn ? '켜짐' : '꺼짐'; if (!sfxOn) window.speechSynthesis?.cancel(); fx('click') },
@@ -224,10 +229,10 @@ const A = {
   pt(b) { const o = b.dataset.t ? S.teams[b.dataset.t] : S.players[b.dataset.id]; if (o) o.score += +b.dataset.v; sync(); redraw() },
   zero(b) { if (!ask(b, '점수가 모두 0점이 돼요. 한 번 더 누르면 지워요.')) return; Object.values(S.players).forEach(p => { p.score = 0; p.talks = 0 }); S.teams.forEach(t => { t.score = 0; t.talks = 0 }); undo = null; sync(); redraw() },
   tab(b) { view.tab = b.dataset.v; redraw() },
-  addq() { if (quiz.length >= 50) return toast('문제는 50개까지 넣을 수 있어요.'); quiz.push({ q: '', a: '' }); saveQ(); redraw(); [...document.querySelectorAll('.qz input[data-f=q]')].pop()?.focus() },
+  addq() { if (quiz.length >= MAX_Q) return toast(`문제는 ${MAX_Q}개까지 넣을 수 있어요.`); quiz.push({ q: '', a: '', h: '' }); saveQ(); redraw(); [...document.querySelectorAll('.qz input[data-f=q]')].pop()?.focus() },
   delq(b) { quiz.splice(+b.dataset.i, 1); if (S.quizOn) { S.quizOn = false; loadQ() } saveQ(); redraw(); sync() },
   clearq(b) { if (!ask(b, '문제를 모두 지울까요? 한 번 더 누르면 지워요.')) return; quiz = []; S.quizOn = false; loadQ(); saveQ(); redraw(); sync() },
-  paste() { const r = parseQ($('#bulk').value); if (!r.length) return toast('읽을 수 있는 문제가 없어요. 예: 우리나라의 수도는? 서울'); const n = Math.min(r.length, 50 - quiz.length); quiz.push(...r.slice(0, n)); saveQ(); redraw(); toast(`${n}문제를 넣었어요.`) },
+  paste() { const r = parseQ($('#bulk').value); if (!r.length) return toast('읽을 수 있는 문제가 없어요. 예: 우리나라의 수도는? 서울'); const n = Math.min(r.length, MAX_Q - quiz.length); if (n <= 0) return toast(`이미 ${MAX_Q}문제가 있어요. 지운 뒤 넣어 주세요.`); quiz.push(...r.slice(0, n)); saveQ(); redraw(); toast(n < r.length ? `${n}문제를 넣었어요. 최대 ${MAX_Q}개라 ${r.length - n}문제는 넣지 못했어요.` : `${n}문제를 넣었어요.`) },
   run() { const q = quiz.filter(x => x.q); if (!q.length) return toast('문제를 하나 이상 적어 주세요.'); quiz = q; saveQ(); startQuiz() },
   stopq() { S.quizOn = false; resetRound(); own(); loadQ(); sync(); redraw() },
   game(b) { quiz = GAMES[b.dataset.g].make(); S.arcade = true; startQuiz() },
@@ -248,11 +253,11 @@ function toast(m) { let t = $('#toast'); if (!t) { t = document.createElement('d
 function onClick(e) { const b = e.target.closest?.('[data-a]'); if (b && !b.disabled) { A[b.dataset.a]?.(b); if (b.closest('.ctl')) b.blur?.() } }
 function onChange(e) {
   const t = e.target, d = t.dataset;
-  if (d.f) { quiz[d.i][d.f] = clean(t.value, d.f === 'q' ? 85 : 45); saveQ(); if (S.quizOn && +d.i === S.qi) { loadQ(); sync() } }
+  if (d.f) { quiz[d.i][d.f] = clean(t.value, { q: 85, a: 45, h: 50 }[d.f]); saveQ(); if (S.quizOn && +d.i === S.qi) { loadQ(); sync() } }
   if (d.tn) { S.teams[d.tn].name = clean(t.value, 10) || `${+d.tn + 1}모둠`; sync(); sendHello() }
   if (d.pt) { const p = S.players[d.pt]; if (p) p.team = +t.value; sync() }
 }
-function parseQ(s) { return s.split(/\n+/).map(l => { l = l.trim(); if (!l) return; let m = l.split(/\t|\s*\|\s*/); if (m.length < 2) m = (/^(.+?[?？])\s*(.+)$/.exec(l) || [0, l, '']).slice(1); return { q: clean(m[0], 85), a: clean(m[1], 45) } }).filter(x => x?.q) }
+function parseQ(s) { return s.split(/\n+/).map(l => { l = l.trim(); if (!l) return; let m = l.split(/\t|\s*\|\s*/); if (m.length < 2) m = (/^(.+?[?？])\s*(.+)$/.exec(l) || [0, l, '']).slice(1); return { q: clean(m[0], 85), a: clean(m[1], 45), h: clean(m[2], 50) } }).filter(x => x?.q && !(/^(문제|질문)$/.test(x.q) && /^(정답|답)$/.test(x.a))) }
 
 /* ---------- 오락실: 버저로 바로 하는 문제 묶음 ---------- */
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0;[a[i], a[j]] = [a[j], a[i]] } return a };
@@ -269,19 +274,26 @@ const GAMES = {
 /* ---------- 그리기 ---------- */
 const joinUrl = () => location.origin.replace('null', 'file://') + location.pathname + '?r=' + S.code;
 function qrSvg() { const q = qrcode(0, 'M'); q.addData(joinUrl()); q.make(); return q.createSvgTag({ scalable: true, margin: 2 }) }
-function qrBox() {
+function qrBox(copy = true) {
   const local = net === 'err' && why === 'config', off = net !== 'on';
-  return `<div class="qr ${off ? 'off' : ''}">${qrSvg()}${off ? `<p>${local ? 'Firebase 설정 후<br>QR이 열려요' : net === 'err' ? '학생 연결을<br>열지 못했어요' : '방을 여는 중…'}</p>` : ''}</div><div class="code">참여 코드 <b>${S.code.slice(0, 3)} ${S.code.slice(3)}</b><button class="ic" data-a="copy" aria-label="입장 주소 복사">${ic('copy')}</button></div>`;
+  return `<div class="qr ${off ? 'off' : ''}">${qrSvg()}${off ? `<p>${local ? 'Firebase 설정 후<br>QR이 열려요' : net === 'err' ? '학생 연결을<br>열지 못했어요' : '방을 여는 중…'}</p>` : ''}</div><div class="code">참여 코드 <b>${S.code.slice(0, 3)} ${S.code.slice(3)}</b>${copy ? `<button class="ic" data-a="copy" aria-label="입장 주소 복사">${ic('copy')}</button>` : ''}</div>`;
 }
+const rankTab = () => S.cfg.mode === 'team' ? 'team' : hasTeams() ? S.cfg.rank : 'each';
+function rankHtml(pick) {
+  const t = rankTab(), all = board(t).filter(x => x.score > 0 && x.rank <= 5), more = all.length - 5;
+  return `<h2>실시간 순위${pick && S.cfg.mode === 'each' && hasTeams() ? `<span class="pick">${[['team', '모둠'], ['each', '개인']].map(([v, n]) => `<button data-a="rank" data-v="${v}" aria-pressed="${t === v}">${n}</button>`).join('')}</span>` : ''}</h2>` +
+    (all.length ? `<ol>${all.slice(0, 5).map(x => `<li class="r${x.rank}"><i>${x.rank}</i><span>${esc(x.name)}</span><b>${x.score}점</b></li>`).join('')}</ol>${more > 0 ? `<p>같은 순위 ${more}${t === 'team' ? '모둠' : '명'} 더 있어요</p>` : ''}` : '<p>첫 정답이 나오면 1~5등이 여기에 보여요</p>');
+}
+const sideHtml = () => `${S.cfg.scrQr ? `<div class="card sq"><h2>학생 입장</h2>${qrBox(false)}</div>` : ''}<div class="card rank">${rankHtml(false)}</div>`;
 function stageHtml() {
-  const c = cur(), okE = S.order.find(e => e.st === 'ok'), p = S.phase !== 'idle' && S.phase !== 'count' && S.prompt ? `<div class="prompt">${esc(S.prompt)}</div>` : '', ans = S.reveal && S.answer ? `<div class="answer">정답 ${esc(S.answer)}</div>` : '';
+  const c = cur(), okE = S.order.find(e => e.st === 'ok'), p = S.phase !== 'idle' && S.phase !== 'count' && S.prompt ? `<div class="prompt">${esc(S.prompt)}</div>` : '', ans = S.reveal && S.answer ? `<div class="answer">정답 ${esc(S.answer)}</div>` : '', hint = S.showHint && S.hint && !ans ? `<div class="hint">힌트 ${esc(S.hint)}</div>` : '';
   let b;
   if (S.phase === 'count') b = `<div class="num">${S.cn}</div>`;
   else if (S.phase === 'open') b = `${p}${buzzer}<h1>${S.gather ? '신청 받는 중…' : '버저를 누르세요!'}</h1>${ans}`;
   else if (S.phase === 'answering' && c) b = `${p}<div class="duo">${mascot}<div><span class="pill" data-timer>${unit(c)?.score ?? 0}점</span><h1>${esc(c.name)}</h1><p>말해 주세요!</p></div></div>${ans}`;
   else if (S.phase === 'done' && okE) b = `${p}<div class="duo">${mascot}<div><span class="pill">+${S.cfg.points}점</span><h1>${esc(okE.name)}</h1><p>정답이에요!</p></div></div>${ans}`;
   else b = `${buzzer}<h1>${S.quizOn ? '문제 준비 완료' : '버저 대기 중'}</h1>${ans || `<p>${S.quizOn ? '버저를 열면 문제가 나와요' : '버저를 열면 참여할 수 있어요'}</p>`}`;
-  return `<div class="stage ${S.phase}"><div class="chip">문제 ${pad(S.qn)}${S.quizOn ? ` / ${pad(quiz.length)}` : ''}</div><div class="in ${p ? 'has' : ''}">${b}</div>${S.phase === 'done' ? confetti() : ''}</div>`;
+  return `<div class="stage ${S.phase}"><div class="chip">문제 ${pad(S.qn)}${S.quizOn ? ` / ${pad(quiz.length)}` : ''}</div><div class="in ${p ? 'has' : ''}">${b}${hint}</div>${S.phase === 'done' ? confetti() : ''}</div>`;
 }
 function ctlHtml() {
   const B = (a, t, c = '', d = '') => `<button class="big ${c}" data-a="${a}" ${d}>${t}</button>`, u = undo ? B('undo', '되돌리기') : '';
@@ -293,13 +305,15 @@ function ctlHtml() {
 const ST = { cur: '발표 중', wrong: '오답', pass: '양보', ok: '정답' };
 function sync() {
   if (!S || S.ended) return;
-  const st = stageHtml(), ct = ctlHtml(), ps = Object.values(S.players);
-  set($('#stage'), st); set($('#ctl'), ct); set($('#qr'), qrBox());
-  wins = wins.filter(w => !w.win.closed); wins.forEach(w => { try { set($('#s', w.win.document), st); if (w.kind === 'mini') set($('#c', w.win.document), ct) } catch {} });
+  const st = stageHtml(), ct = ctlHtml(), sd = sideHtml(), ps = Object.values(S.players);
+  set($('#stage'), st); set($('#ctl'), ct); set($('#qr'), qrBox()); set($('#rank'), rankHtml(true)); $('#scr').textContent = `교실 화면에 QR ${S.cfg.scrQr ? '보이는 중 · 숨기기' : '숨김 · 보이기'}`;
+  wins = wins.filter(w => !w.win.closed); wins.forEach(w => { try { set($('#s', w.win.document), st); if (w.kind === 'mini') set($('#c', w.win.document), ct); else set($('#r', w.win.document), sd) } catch {} });
   $('#cnt').textContent = ps.filter(p => p.on).length + '명' + (ps.some(p => p.req) ? ' · 복귀 요청' : '');
   $('#on').textContent = S.order.length;
   set($('#order'), S.order.length ? `<ul class="list">${S.order.map((e, i) => `<li class="${e.st}"><i>${i + 1}</i><span>${esc(e.name)}</span>${e.st === 'wait' ? `<small>${(e.ms / 1000).toFixed(2)}초</small>${S.phase === 'answering' ? `<button class="btn sm" data-a="callout" data-k="${esc(e.key)}">부르기</button>` : ''}` : `<small>${ST[e.st]}</small>`}</li>`).join('')}</ul>` : `<div class="empty">${ic('hand')}<br>아직 응답한 학생이 없어요</div>`);
   const a = $('#ans'); a.type = hideAns && (S.quizOn || S.answer) && document.activeElement !== a ? 'password' : 'text'; if (document.activeElement !== a && a.value !== S.answer) a.value = S.answer;
+  const hi = $('#hint'); hi.type = hideAns && (S.quizOn || S.hint) && document.activeElement !== hi ? 'password' : 'text'; if (document.activeElement !== hi && hi.value !== S.hint) hi.value = S.hint;
+  $('#hb').disabled = !S.hint; $('#hb').textContent = S.showHint ? '힌트 숨기기' : '힌트 공개';
   $('#hide').textContent = hideAns ? '보이기' : '가리기'; $('#rev').disabled = !S.answer; $('#rev').textContent = S.reveal ? '공개 취소' : '정답만 공개';
   const pv = $('#priv'); pv.hidden = !(S.quizOn && !hideAns); pv.textContent = S.quizOn ? `지금 문제: ${S.prompt}` : '';
   const nt = $('#note'), local = false; nt.hidden = net !== 'err'; nt.textContent = local ? '' : WHY[why];
@@ -327,8 +341,12 @@ async function openWin(title, kind, w, h, pip) {
   try { win = pip && window.documentPictureInPicture ? await documentPictureInPicture.requestWindow({ width: w, height: h }) : window.open('', kind, `popup,width=${w},height=${h}`) } catch { }
   if (!win) return toast('창을 열지 못했어요. 브라우저의 팝업 차단을 풀어 주세요.');
   const d = win.document; d.title = title; d.documentElement.lang = 'ko'; d.head.querySelectorAll('style,link').forEach(x => x.remove());
-  document.querySelectorAll('style,link[rel=stylesheet]').forEach(x => d.head.append(d.importNode(x, true)));
-  d.body.innerHTML = `<div class="${kind}"><div id="s" style="min-height:0;height:100%"></div>${kind === 'mini' ? '<div class="ctl" id="c"></div>' : ''}</div>`;
+  for (const sh of document.styleSheets) {         // 이미 읽은 우리 스타일은 글자로 복사하고, 외부 글꼴만 링크로 연결
+    let css = ''; try { css = [...sh.cssRules].map(r => r.cssText).join('\n') } catch { }
+    const n = d.createElement(css ? 'style' : 'link'); if (css) n.textContent = css; else if (sh.href) { n.rel = 'stylesheet'; n.href = sh.href } else continue;
+    d.head.append(n);
+  }
+  d.body.innerHTML = `<div class="${kind}"><div id="s" style="min-height:0;height:100%"></div>${kind === 'mini' ? '<div class="ctl" id="c"></div>' : '<div class="side" id="r"></div>'}</div>`;
   if (kind === 'mini' && !win._dd) d.addEventListener('click', onClick); win._dd = 1;
   if (kind === 'full') toast('새 창을 TV 쪽으로 옮긴 뒤 F11을 누르세요.');
   wins = wins.filter(x => x.win !== win); wins.push({ win, kind }); sync();
@@ -342,7 +360,7 @@ function podium() {
   $('#podium').hidden = false; $('#podium').innerHTML = `<button class="btn x" data-a="closePodium">닫기</button><h1>오늘의 버저 점수</h1><div class="pod">${slot.map((x, i) => x ? `<div style="animation-delay:${D[i]}s"><b>${esc(x.name)}</b><span>${x.score}점</span><u style="height:${H[i]};background:${C[i]}">${x.rank}위</u></div>` : '<i></i>').join('')}</div>${confetti()}`; fx('ok');
 }
 function show(name) { view = { name }; redraw(); const d = $('#dlg'); if (!d.open) d.showModal(); d.scrollTop = 0 }
-function redraw() { if (!view) return; const [t, h] = V[view.name](), d = $('#dlg'), y = d.scrollTop; d.innerHTML = `<header><h2>${t}</h2><button class="ic" data-a="shut" aria-label="닫기">${ic('x')}</button></header><div class="body">${h}</div>`; d.scrollTop = y }
+function redraw() { if (!view) return; const [t, h] = V[view.name](), d = $('#dlg'), y = d.scrollTop; d.className = view.name; d.innerHTML = `<header><h2>${t}</h2><button class="ic" data-a="shut" aria-label="닫기">${ic('x')}</button></header><div class="body">${h}</div>`; d.scrollTop = y }
 const seg = (k, o) => `<div class="seg">${o.map(([v, t]) => `<button data-a="cfg" data-k="${k}" data-v='${JSON.stringify(v)}' aria-pressed="${S.cfg[k] === v}">${t}</button>`).join('')}</div>`;
 const V = {
   settings: () => ['진행 설정', `<div><h3>발표 방식</h3>${seg('order', [['fair', '골고루 발표'], ['speed', '스피드 발표']])}<p>골고루 발표는 첫 버저부터 1초 안에 신청한 학생 중 발표를 덜 한 학생을 먼저 불러요. 횟수가 같으면 먼저 누른 순서예요.</p></div>
@@ -359,11 +377,11 @@ const V = {
   players: () => { const ps = Object.values(S.players); return [`참여 학생 ${ps.length}명`, ps.length ? `<p>‘잠시 쉬기’를 누르면 그 학생의 버저가 잠기고 호흡 화면이 나와요.</p><div class="pl">${ps.map(p => `<div class="${p.on ? '' : 'off'}"><b>${esc(p.name)}</b><small>${p.on ? '' : '연결 끊김 · '}발표 ${S.cfg.mode === 'team' ? S.teams[p.team]?.talks : p.talks}회</small>${hasTeams() && S.cfg.mode === 'each' ? `<select data-pt="${esc(p.id)}" aria-label="${esc(p.name)} 모둠"><option value="-1">미배정</option>${S.teams.map((t, i) => `<option value="${i}" ${p.team === i ? 'selected' : ''}>${esc(t.name)}</option>`).join('')}</select>` : ''}<button class="btn sm ${p.req ? 'y' : p.rest ? 'm' : ''}" data-a="rest" data-id="${esc(p.id)}">${p.req ? '복귀 승인' : p.rest ? '쉬는 중 · 풀기' : '잠시 쉬기'}</button><button class="btn sm r" data-a="kick" data-id="${esc(p.id)}">내보내기</button></div>`).join('')}</div>` : '<p>아직 들어온 학생이 없어요. QR을 보여 주세요.</p>'] },
   bigqr: () => ['학생 입장', `<div class="bigqr">${qrBox()}<p>카메라로 QR을 찍거나 아래 주소에서 코드를 입력하세요.<br><b style="overflow-wrap:anywhere">${esc(joinUrl().split('?')[0])}?r</b></p></div>`],
   scores: () => { const t = podTab = tabNow(), r = board(t); return ['종합 점수', `${S.cfg.mode === 'each' && hasTeams() ? `<div class="seg">${[['team', '모둠'], ['each', '개인']].map(([v, n]) => `<button data-a="tab" data-v="${v}" aria-pressed="${t === v}">${n}</button>`).join('')}</div>` : ''}<div>${r.map(x => `<div class="score"><span>${x.rank}위</span><span>${esc(x.name)}</span><span class="row nw"><button class="btn sm" data-a="pt" data-v="-1" ${x.a} aria-label="${esc(x.name)} 1점 빼기">−</button><span class="n">${x.score}</span><button class="btn sm" data-a="pt" data-v="1" ${x.a} aria-label="${esc(x.name)} 1점 더하기">+</button></span></div>`).join('') || '<p>학생이 들어오면 점수가 여기에 쌓여요.</p>'}</div><div class="row"><button class="btn y g" data-a="podium">${ic('cup')}시상식 열기</button><button class="btn r" data-a="zero">점수 초기화</button></div>`] },
-  quiz: () => ['직접 출제', `<p>이 창에는 정답이 보여요. 화면 공유 중이라면 ‘교실 화면’ 창만 보여 주세요. 문제는 이 브라우저에 자동 저장돼요.</p><div>${quiz.map((q, i) => `<div class="qz"><b>${i + 1}</b><input data-f="q" data-i="${i}" maxlength="85" value="${esc(q.q)}" placeholder="문제" aria-label="${i + 1}번 문제"><input data-f="a" data-i="${i}" maxlength="45" value="${esc(q.a)}" placeholder="정답" aria-label="${i + 1}번 정답"><button class="ic" data-a="delq" data-i="${i}" aria-label="${i + 1}번 삭제">${ic('x')}</button></div>`).join('') || '<p>아직 문제가 없어요.</p>'}</div>
+  quiz: () => [`직접 출제 ${quiz.length} / ${MAX_Q}`, `<p>이 창에는 정답이 보여요. 화면 공유 중이라면 ‘교실 화면’ 창만 보여 주세요. 문제는 이 브라우저에 자동 저장돼요.</p><div>${quiz.map((q, i) => `<div class="qz"><b>${i + 1}</b><input data-f="q" data-i="${i}" maxlength="85" value="${esc(q.q)}" placeholder="문제" aria-label="${i + 1}번 문제"><input data-f="a" data-i="${i}" maxlength="45" value="${esc(q.a)}" placeholder="정답" aria-label="${i + 1}번 정답"><input data-f="h" data-i="${i}" maxlength="50" value="${esc(q.h)}" placeholder="힌트 (선택)" aria-label="${i + 1}번 힌트"><button class="ic" data-a="delq" data-i="${i}" aria-label="${i + 1}번 삭제">${ic('x')}</button></div>`).join('') || '<p>아직 문제가 없어요.</p>'}</div>
   <div class="row"><button class="btn" data-a="addq">문제 추가</button>${quiz.length ? '<button class="btn r" data-a="clearq">모두 지우기</button>' : ''}<button class="btn y g" data-a="run">퀴즈 시작</button>${S.quizOn ? '<button class="btn" data-a="stopq">퀴즈 끝내기</button>' : ''}</div>
-  <div><h3>여러 문제 붙여넣기</h3><textarea id="bulk" rows="4" placeholder="우리나라의 수도는? 서울&#10;삼각형의 변은 몇 개? | 3개" aria-label="여러 문제"></textarea><p>한 줄에 한 문제씩, 엑셀의 두 열(문제·정답)을 그대로 붙여도 돼요.</p><button class="btn" data-a="paste" style="margin-top:8px">목록에 넣기</button></div>`],
+  <div><h3>여러 문제 붙여넣기</h3><textarea id="bulk" rows="4" placeholder="우리나라의 수도는? 서울&#10;삼각형의 변은 몇 개? | 3개 | 이름에 답이 있어요" aria-label="여러 문제"></textarea><p>한 줄에 한 문제씩, 최대 ${MAX_Q}문제까지 넣을 수 있어요. 힌트는 ‘문제 | 정답 | 힌트’처럼 쓰거나, 엑셀의 세 열(문제·정답·힌트)을 그대로 붙이세요. 힌트는 없어도 돼요.</p><button class="btn" data-a="paste" style="margin-top:8px">목록에 넣기</button></div>`],
   arcade: () => ['오락실', `<p>누르면 문제 묶음이 바로 준비돼요. 버저를 열 때마다 한 문제씩 나와요.</p><div class="pl">${Object.entries(GAMES).map(([k, g]) => `<div><b>${g.n}<br><small style="font-weight:500">${g.d}</small></b><button class="btn y" data-a="game" data-g="${k}">시작</button></div>`).join('')}</div>${S.quizOn ? '<button class="btn" data-a="stopq">진행 중인 문제 끝내기</button>' : ''}<div><h3>혼자 연습하기</h3><p>가상 학생이 버저를 대신 눌러 줘요. 수업 전에 진행을 익혀 보세요.</p><div class="row" style="margin-top:8px"><button class="btn m" data-a="bots">가상 학생 부르기</button>${Object.values(S.players).some(p => p.bot) ? '<button class="btn" data-a="nobots">가상 학생 내보내기</button>' : ''}</div></div>`],
-  help: () => ['사용법', [['학생을 초대해요', '‘모둠 설정’에서 참여 방법을 고른 뒤 QR을 보여 주세요. 학생은 앱 설치나 가입 없이 들어와요.'], ['버저를 열어요', '말이나 PPT로 문제를 내고 ‘버저 열기’ 또는 스페이스 키를 누르세요. 화면에 문제를 띄우려면 ‘직접 출제’를 쓰세요.'], ['발표자를 불러요', '맞으면 ‘정답!’, 틀리면 ‘오답 · 다음’, 말하지 않으면 ‘양보’를 누르세요. 잘못 눌렀다면 ‘되돌리기’가 있어요.'], ['PPT와 함께 써요', '‘PPT 팝업’은 크롬·엣지에서 발표 화면 위에 떠 있는 작은 조작 창이에요.'], ['알아 두세요', '인터넷 지연에 따라 실제로 누른 순서와 조금 다를 수 있어요. 버저 순서는 Firebase 서버가 받은 시각으로 정해요. 이 탭을 닫으면 방이 끝나고, 새로고침은 괜찮아요.']].map(([a, b]) => `<div><h3>${a}</h3><p>${b}</p></div>`).join('')]
+  help: () => ['사용법', [['학생을 초대해요', '‘모둠 설정’에서 참여 방법을 고른 뒤 QR을 보여 주세요. 학생은 앱 설치나 가입 없이 들어와요.'], ['버저를 열어요', '말이나 PPT로 문제를 내고 ‘버저 열기’ 또는 스페이스 키를 누르세요. 화면에 문제를 띄우려면 ‘직접 출제’를 쓰세요. 어려워하면 ‘힌트 공개’를 누르세요.'], ['발표자를 불러요', '맞으면 ‘정답!’, 틀리면 ‘오답 · 다음’, 말하지 않으면 ‘양보’를 누르세요. 잘못 눌렀다면 ‘되돌리기’가 있어요.'], ['PPT와 함께 써요', '‘PPT 팝업’은 크롬·엣지에서 발표 화면 위에 떠 있는 작은 조작 창이에요.'], ['알아 두세요', '인터넷 지연에 따라 실제로 누른 순서와 조금 다를 수 있어요. 버저 순서는 Firebase 서버가 받은 시각으로 정해요. 이 탭을 닫으면 방이 끝나고, 새로고침은 괜찮아요.']].map(([a, b]) => `<div><h3>${a}</h3><p>${b}</p></div>`).join('')]
 };
 
 /* =====================  학생  ===================== */
@@ -405,7 +423,7 @@ function startStudent(code) {
     else if (v.st === 'cur') { h = '내 차례예요!'; s = '크게 말해 주세요' } else if (v.st === 'ok') { h = '정답!'; s = '잘했어요' } else if (v.st === 'wrong') { h = '아쉬워요'; s = '다음 기회에 또 도전해요' } else if (v.st === 'pass') { h = '양보했어요'; s = '다음 문제를 기다려요' }
     else if (v.st === 'wait' || (can && sent === v.round)) { h = v.gather || !v.st ? '신청했어요!' : `${v.pos}번째예요`; s = v.cur ? `지금은 ${v.cur} 차례예요` : '순서를 정하고 있어요' }
     else if (can) { h = '버저를 누르세요!'; s = v.cur ? `${v.cur} 다음 순서로 신청할 수 있어요` : '빨간 버튼을 꾹!' } else if (v.phase === 'done') { h = '다음 문제 준비'; s = '잠시 기다려요' }
-    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${v.answer ? `<div class="answer" style="font-size:20px">정답 ${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
+    page(`<div class="stage ${on || v.st === 'cur' || v.st === 'ok' ? 'open' : v.phase === 'count' ? 'count' : ''}"><div class="sbar">${logo}<span class="who">${esc(v.name)}</span></div><div class="in">${v.prompt ? `<div class="prompt" style="font-size:20px">${esc(v.prompt)}</div>` : `<b>문제 ${pad(v.qn)}</b>`}<button class="press" id="press" ${on ? '' : 'disabled'} aria-label="버저 누르기">${topBuzzer}</button><h1 aria-live="polite">${esc(h)}</h1><p style="font-size:17px">${esc(s)}</p>${v.hint && !v.answer ? `<div class="hint" style="font-size:18px">힌트 ${esc(v.hint)}</div>` : ''}${v.answer ? `<div class="answer" style="font-size:20px">정답 ${esc(v.answer)}</div>` : ''}<div style="height:74px"></div></div><div class="my">${v.score == null ? '' : `<div>내 점수<b>${v.score}점</b></div>`}${v.team ? `<div>${esc(v.team)}<b>${v.ts}점</b></div>` : ''}</div>${v.st === 'ok' ? confetti() : ''}</div>`);
   }
   const page = h => set(el, h);
   function joinForm() {
